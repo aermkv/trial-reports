@@ -6,6 +6,8 @@ database migration has not been run in Supabase.
 
 ## First pass of the Dec 1 list — local, not live (branch `first-pass`)
 
+**Preview (demo data, private):** https://claude.ai/artifact/22r15vJAwPJPgBy9QVSdwy
+
 **Before it can go live:** run `supabase/migrations/0006_first_pass.sql` in the
 Supabase SQL Editor, then push the branch to `main`.
 
