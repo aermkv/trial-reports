@@ -8,8 +8,9 @@ database migration has not been run in Supabase.
 
 **Preview (demo data, private):** https://claude.ai/artifact/22r15vJAwPJPgBy9QVSdwy
 
-**Before it can go live:** run `supabase/migrations/0006_first_pass.sql` in the
-Supabase SQL Editor, then push the branch to `main`.
+**Before it can go live:** push the branch to `main`. Migration
+`0006_first_pass.sql` was run in Supabase on Dec 1 (it only adds columns, so the
+current live app is unaffected).
 
 | # | Change | Where | Notes |
 |---|---|---|---|
@@ -21,7 +22,8 @@ Supabase SQL Editor, then push the branch to `main`.
 | 6 | **Test replicates per condition** replaces Samples per condition: − / + buttons from 1 to 10, and any number can be typed. | `src/app.js` (`stepper`), `src/lines.js`, `styles.css` | |
 | 7 | **Material disposition:** Ship to Customer removed (overall and per condition). Hold / storage location, Hold until and Labeling show only for Hold for R&D evaluation and Other; Scrap, Rework and Return to Inventory show Responsible and the notes only. | `src/lines.js` (`DISP`, `DISP_HOLD`), `src/app.js` (`dispFields`) | Open question 5 assumed; easy to change. |
 | 8 | Locked fields no longer show their placeholder hint text. The current step in the Route list names the person it's waiting on. | `styles.css`, `src/app.js` | |
-| 9 | Demo: a second engineer (Erin Engineer) and sample data in the new formats. | `src/api-demo.js` | Demo storage key bumped to v3. |
+| 9 | Demo: a second engineer and sample data in the new formats. | `src/api-demo.js` | |
+| 10 | Demo people are named by role only (R&D Requester, Engineer 1, Engineer 2, Director of Operations, Director of Technology, Plant Manager, Admin, Spectator); no made-up names. | `src/api-demo.js`, `src/app.js` | Demo storage key bumped to v4, so old sample data is replaced. |
 
 Tests: `supabase/tests/run.sh` (0001–0006 and the 8-step route, plus Engineering
 Lead and trial dates) and browser runs of a new report and a full 8-step route in

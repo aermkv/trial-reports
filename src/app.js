@@ -141,7 +141,7 @@ function initAuth() {
     $("auth-form").hidden = true; $("auth-alt").hidden = true;
     copy.textContent = "Demo — pick who to sign in as.";
     $("demo-users").hidden = false;
-    $("demo-users").innerHTML = api.users.map((u) => `<button type="button" class="btn-outline-sm" data-demo="${u.user_id}">${esc(u.full_name)} · ${esc(ROLE_LABELS[u.role])}</button>`).join("");
+    $("demo-users").innerHTML = api.users.map((u) => `<button type="button" class="btn-outline-sm" data-demo="${u.user_id}">${esc(u.full_name)}</button>`).join("");
     $("demo-users").addEventListener("click", (e) => { const b = e.target.closest("[data-demo]"); if (b) api.signInAs(b.dataset.demo); });
     const badge = document.createElement("div"); badge.className = "demo-badge"; badge.textContent = "DEMO — SAVED IN THIS BROWSER ONLY"; document.body.appendChild(badge);
   }

@@ -2,21 +2,22 @@
 // It follows the database rules in supabase/migrations/0001_trial_reports.sql
 // (numbering, roles, the 8-step route) so the demo behaves like the real thing.
 import { STEPS, STEP, stepNo, nextStep, prevStep, OPEN, FILL, isOwner } from "./route.js";
-const KEY = "tr-demo-v3";
+const KEY = "tr-demo-v4";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const now = () => new Date().toISOString();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
+// Demo people are named by their role only (no made-up names).
 export const DEMO_USERS = [
-  { user_id: "u-rd", email: "rita.research@gardian.com", full_name: "Rita Research", role: "requester" },
-  { user_id: "u-eng", email: "ed.engineer@gardian.com", full_name: "Ed Engineer", role: "engineer" },
-  { user_id: "u-eng2", email: "erin.engineer@gardian.com", full_name: "Erin Engineer", role: "engineer" },
-  { user_id: "u-ops", email: "oscar.ops@gardian.com", full_name: "Oscar Ops", role: "ops_director" },
-  { user_id: "u-tech", email: "tina.tech@gardian.com", full_name: "Tina Tech", role: "tech_director" },
-  { user_id: "u-pm", email: "pat.plant@gardian.com", full_name: "Pat Plant", role: "plant_manager" },
-  { user_id: "u-admin", email: "anton@gardian.com", full_name: "Anton Ermakov", role: "admin" },
-  { user_id: "u-spec", email: "sam.spectator@gardian.com", full_name: "Sam Spectator", role: "spectator" },
+  { user_id: "u-rd", email: "requester@demo.gardian.com", full_name: "R&D Requester", role: "requester" },
+  { user_id: "u-eng", email: "engineer1@demo.gardian.com", full_name: "Engineer 1", role: "engineer" },
+  { user_id: "u-eng2", email: "engineer2@demo.gardian.com", full_name: "Engineer 2", role: "engineer" },
+  { user_id: "u-ops", email: "ops@demo.gardian.com", full_name: "Director of Operations", role: "ops_director" },
+  { user_id: "u-tech", email: "tech@demo.gardian.com", full_name: "Director of Technology", role: "tech_director" },
+  { user_id: "u-pm", email: "plant@demo.gardian.com", full_name: "Plant Manager", role: "plant_manager" },
+  { user_id: "u-admin", email: "admin@demo.gardian.com", full_name: "Admin", role: "admin" },
+  { user_id: "u-spec", email: "spectator@demo.gardian.com", full_name: "Spectator", role: "spectator" },
 ];
 
 const initials = (n) => String(n || "").trim().split(/[\s.]+/).filter(Boolean).map((w) => w[0].toUpperCase()).join("");
@@ -35,14 +36,14 @@ function seed() {
   db = s;
   const d = today();
   // 1) Waiting on the Director of Operations
-  const r1 = mkReport("u-rd", { title: "PET film coating window", requester_name: "Rita Research", request_date: d, rd_lead: "Rita Research", eng_lead_id: "u-eng", eng_lead_name: "Ed Engineer", project: "Ty-Gard® Air", part_number: "TG-AIR-513",
+  const r1 = mkReport("u-rd", { title: "PET film coating window", requester_name: "R&D Requester", request_date: d, eng_lead_id: "u-eng", eng_lead_name: "Engineer 1", project: "Ty-Gard® Air", part_number: "TG-AIR-513",
     data: { bg: "Zone coating on PET film at two steam settings.", goals: "Find the coat window at 25 psi / 260°F vs 65 psi / 310°F.", deliv: "Two rolls per condition and a data summary.", tests: [{ test: "Peel adhesion", method: "ASTM D3330", conds: ["ALL"], n: "5", who: "R&D lab" }], samples: [{ conds: ["1-A", "1-B"], n: "10", size: "12 in x 12 in", use: "Peel and shear" }], ships: [], disp: { choice: "Hold for R&D evaluation", loc: "R&D cage" }, after: {} } });
   mkTrial(r1, 0, { line: "tp", line_no: "2", conditions: [{ name: "Low steam", mat: "PET 2 mil" }, { name: "High steam", mat: "PET 2 mil" }] });
   as("u-rd", () => transition(r1.id, "advance", ""));
   r1Settings(r1);
   as("u-eng", () => transition(r1.id, "advance", "Settings from the September PET plan."));
   // 2) A Shock-Gard draft the requester is still writing
-  const r2 = mkReport("u-rd", { title: "Shock-Gard® riser magnet trial", requester_name: "Rita Research", request_date: d, project: "Rail customer", data: { goals: "Confirm the magnet holds the riser through lamination.", tests: [], samples: [], ships: [], disp: {}, after: {} } });
+  const r2 = mkReport("u-rd", { title: "Shock-Gard® riser magnet trial", requester_name: "R&D Requester", request_date: d, project: "Rail customer", data: { goals: "Confirm the magnet holds the riser through lamination.", tests: [], samples: [], ships: [], disp: {}, after: {} } });
   mkTrial(r2, 0, { line: "sg", conditions: [{ name: "Magnet A" }] });
   s.session = null;
   return s;

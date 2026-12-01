@@ -433,3 +433,4 @@ table.mx { border-collapse: separate; border-spacing: 0; width: 100%; font-size:
 .field:has(.stepper) label { white-space: normal; flex: 1 1 auto; min-width: 0; line-height: 1.2; }
 .field .stepper { flex: 0 0 auto; }
 .sheet-body :disabled::placeholder { color: transparent; }
+.demo-users .btn-outline-sm { text-transform: none; }
