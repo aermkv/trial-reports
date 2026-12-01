@@ -25,15 +25,16 @@ function readRedirectError() {
 }
 const redirectError = readRedirectError();
 
-const TRIAL_COLS = "id, report_id, position, line, line_no, lamp_n, planned_date, shift, duration, crew, run_notes, conditions, seq, seq_day, trial_no";
+const TRIAL_COLS = "id, report_id, position, line, line_no, lamp_n, desired_date, planned_date, actual_date, shift, duration, crew, run_notes, conditions, seq, seq_day, trial_no";
 const trialRow = (t, reportId, position) => ({
   report_id: reportId, position, line: t.line || null, line_no: t.line === "tp" ? t.line_no || null : null,
-  lamp_n: +t.lamp_n || 4, planned_date: t.planned_date || null, shift: t.shift || "", duration: t.duration || "",
+  lamp_n: +t.lamp_n || 4, desired_date: t.desired_date || null, planned_date: t.planned_date || null, actual_date: t.actual_date || null, shift: t.shift || "", duration: t.duration || "",
   crew: t.crew || "", run_notes: t.run_notes || "", conditions: t.conditions?.length ? t.conditions : [{ name: "" }],
 });
 const reportRow = (r) => ({
   title: r.title || "", requester_name: r.requester_name || "", request_date: r.request_date,
-  rd_lead: r.rd_lead || "", project: r.project || "", part_number: r.part_number || "", data: r.data || {},
+  rd_lead: r.rd_lead || "", eng_lead_id: r.eng_lead_id || null, eng_lead_name: r.eng_lead_name || "",
+  project: r.project || "", part_number: r.part_number || "", data: r.data || {},
 });
 
 export const api = {

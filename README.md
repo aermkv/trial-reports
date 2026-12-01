@@ -61,7 +61,7 @@ The format is `LINE-INITIALS-MMDDYY-NN`, for example `TG2-JM-112426-01`.
 
 ## One-time setup
 
-1. **Database.** In the Supabase SQL Editor (project `ptjzayeynuesvcjrtunb`), run the files in `supabase/migrations/` in order: `0001` (tables), `0002` (makes you the first admin; check the email first), `0003` (save fix), `0004` (Add User) and `0005` (the 8-step route). All are safe to re-run.
+1. **Database.** In the Supabase SQL Editor (project `ptjzayeynuesvcjrtunb`), run the files in `supabase/migrations/` in order: `0001` (tables), `0002` (makes you the first admin; check the email first), `0003` (save fix), `0004` (Add User), `0005` (the 8-step route) and `0006` (Engineering Lead and trial dates). Run them in order; each is safe to re-run. See CHANGELOG.md for what's live and what's local.
 2. **Email functions.** From this folder, run:
    ```
    supabase functions deploy trial-notify trial-invite --project-ref ptjzayeynuesvcjrtunb

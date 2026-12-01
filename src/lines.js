@@ -6,7 +6,10 @@
 const f = (k, l, u = "", t = "n", o = null, iff = null) => ({ k, l, u, t, o, iff });
 const OU = ["Over", "Under"], OO = ["On", "Off"], YN = ["Yes", "No"];
 
-export const DISP = ["Hold for R&D evaluation", "Ship to customer", "Return to inventory", "Rework", "Scrap", "Other (see notes)"];
+export const DISP = ["Hold for R&D evaluation", "Return to inventory", "Rework", "Scrap", "Other (see notes)"];
+// Choices that need the hold fields (location, hold until, labeling). Scrap,
+// Rework and Return to inventory show only Responsible and the notes.
+export const DISP_HOLD = ["Hold for R&D evaluation", "Other (see notes)"];
 
 const unw = (p, n) => [n, [f(p + "_t", "Tension", "lb"), f(p + "_o", "Orientation", "", "s", OU), f(p + "_w", "Web width", "in"), f(p + "_type", "Web type", "", "x")]];
 
@@ -86,8 +89,8 @@ export const lineShort = (t) => (t.line === "tp" ? "Ty-Gard L" + (t.line_no || "
 // Repeating sections: [key, label, type, section, shown from step]
 // Planned in Draft; results and ship dates filled in at Testing.
 export const REP = {
-  tests: [["test", "Test", "x"], ["method", "Method / standard", "x"], ["conds", "Trial-condition(s), e.g. 01-A", "x"], ["n", "Samples per condition", "n"], ["who", "Lab / responsible", "x"], ["due", "Results due", "date"], ["result", "Result", "area", "results", "testing"]],
-  samples: [["conds", "Trial-condition(s), e.g. 01-A", "x"], ["n", "Number of samples", "n"], ["size", "Sample size", "x"], ["use", "Purpose / test", "x"]],
+  tests: [["test", "Test", "x"], ["method", "Method / standard", "x"], ["conds", "Trial conditions", "conds"], ["n", "Test replicates per condition", "step"], ["who", "Lab / responsible", "x"], ["due", "Results due", "date"], ["result", "Result", "area", "results", "testing"]],
+  samples: [["conds", "Trial conditions", "conds"], ["n", "Number of samples", "n"], ["size", "Sample size", "x"], ["use", "Purpose / test", "x"]],
   ships: [["name", "Recipient name", "x"], ["email", "Email", "email"], ["n", "Number of samples", "n"], ["size", "Sample size", "x"], ["conds", "Trial-condition(s), e.g. 01-A", "x"], ["how", "Ship method / notes", "x"], ["shipped", "Date shipped", "date", "shipped", "testing"], ["addr", "Shipping address", "area"]],
 };
 

@@ -2,7 +2,7 @@
 // It follows the database rules in supabase/migrations/0001_trial_reports.sql
 // (numbering, roles, the 8-step route) so the demo behaves like the real thing.
 import { STEPS, STEP, stepNo, nextStep, prevStep, OPEN, FILL, isOwner } from "./route.js";
-const KEY = "tr-demo-v2";
+const KEY = "tr-demo-v3";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const now = () => new Date().toISOString();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -11,6 +11,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 export const DEMO_USERS = [
   { user_id: "u-rd", email: "rita.research@gardian.com", full_name: "Rita Research", role: "requester" },
   { user_id: "u-eng", email: "ed.engineer@gardian.com", full_name: "Ed Engineer", role: "engineer" },
+  { user_id: "u-eng2", email: "erin.engineer@gardian.com", full_name: "Erin Engineer", role: "engineer" },
   { user_id: "u-ops", email: "oscar.ops@gardian.com", full_name: "Oscar Ops", role: "ops_director" },
   { user_id: "u-tech", email: "tina.tech@gardian.com", full_name: "Tina Tech", role: "tech_director" },
   { user_id: "u-pm", email: "pat.plant@gardian.com", full_name: "Pat Plant", role: "plant_manager" },
@@ -34,8 +35,8 @@ function seed() {
   db = s;
   const d = today();
   // 1) Waiting on the Director of Operations
-  const r1 = mkReport("u-rd", { title: "PET film coating window", requester_name: "Rita Research", request_date: d, rd_lead: "Rita Research", project: "Ty-Gard® Air", part_number: "TG-AIR-513",
-    data: { bg: "Zone coating on PET film at two steam settings.", goals: "Find the coat window at 25 psi / 260°F vs 65 psi / 310°F.", deliv: "Two rolls per condition and a data summary.", tests: [{ test: "Peel adhesion", method: "ASTM D3330", conds: "01-A, 01-B", n: "5", who: "R&D lab" }], samples: [{ conds: "01-A, 01-B", n: "10", size: "12 in x 12 in", use: "Peel and shear" }], ships: [], disp: { choice: "Hold for R&D evaluation", loc: "R&D cage" }, after: {} } });
+  const r1 = mkReport("u-rd", { title: "PET film coating window", requester_name: "Rita Research", request_date: d, rd_lead: "Rita Research", eng_lead_id: "u-eng", eng_lead_name: "Ed Engineer", project: "Ty-Gard® Air", part_number: "TG-AIR-513",
+    data: { bg: "Zone coating on PET film at two steam settings.", goals: "Find the coat window at 25 psi / 260°F vs 65 psi / 310°F.", deliv: "Two rolls per condition and a data summary.", tests: [{ test: "Peel adhesion", method: "ASTM D3330", conds: ["ALL"], n: "5", who: "R&D lab" }], samples: [{ conds: ["1-A", "1-B"], n: "10", size: "12 in x 12 in", use: "Peel and shear" }], ships: [], disp: { choice: "Hold for R&D evaluation", loc: "R&D cage" }, after: {} } });
   mkTrial(r1, 0, { line: "tp", line_no: "2", conditions: [{ name: "Low steam", mat: "PET 2 mil" }, { name: "High steam", mat: "PET 2 mil" }] });
   as("u-rd", () => transition(r1.id, "advance", ""));
   r1Settings(r1);
@@ -146,7 +147,7 @@ export const api = {
   },
   async saveReport(report, trials, removedIds = []) {
     await tick();
-    const pick = (x) => ({ title: x.title || "", requester_name: x.requester_name || "", request_date: x.request_date || today(), rd_lead: x.rd_lead || "", project: x.project || "", part_number: x.part_number || "", data: clone(x.data || {}) });
+    const pick = (x) => ({ title: x.title || "", requester_name: x.requester_name || "", request_date: x.request_date || today(), rd_lead: x.rd_lead || "", eng_lead_id: x.eng_lead_id || null, eng_lead_name: x.eng_lead_name || "", project: x.project || "", part_number: x.part_number || "", data: clone(x.data || {}) });
     let r;
     if (!report.id) {
       if (!["requester", "engineer", "tech_director", "ops_director", "plant_manager", "admin"].includes(role())) err("Your role can't create reports.");
@@ -162,7 +163,7 @@ export const api = {
     }
     db.trials = db.trials.filter((t) => !removedIds.includes(t.id));
     trials.forEach((t, i) => {
-      const f = { position: i, line: t.line || null, line_no: t.line === "tp" ? t.line_no || null : null, lamp_n: +t.lamp_n || 4, planned_date: t.planned_date || null, shift: t.shift || "", duration: t.duration || "", crew: t.crew || "", run_notes: t.run_notes || "", conditions: clone(t.conditions?.length ? t.conditions : [{ name: "" }]) };
+      const f = { position: i, line: t.line || null, line_no: t.line === "tp" ? t.line_no || null : null, lamp_n: +t.lamp_n || 4, desired_date: t.desired_date || null, planned_date: t.planned_date || null, actual_date: t.actual_date || null, shift: t.shift || "", duration: t.duration || "", crew: t.crew || "", run_notes: t.run_notes || "", conditions: clone(t.conditions?.length ? t.conditions : [{ name: "" }]) };
       const ex = t.id && db.trials.find((x) => x.id === t.id);
       if (ex) { Object.assign(ex, f); number(ex); } else mkTrial(r, i, f);
     });

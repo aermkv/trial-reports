@@ -409,3 +409,27 @@ table.mx { border-collapse: separate; border-spacing: 0; width: 100%; font-size:
   #sec-trials > h2 { display: none; }
   #sec-trials { padding: 0; border: 0; }
 }
+
+/* Trial-condition checkboxes (Testing Required, Samples Needed) */
+.cpick-wrap { display: flex; flex-direction: column; gap: 6px; }
+.cpick-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.cpick-trial { font-size: 11px; font-weight: 700; min-width: 34px; color: var(--ink-soft); }
+.cpick { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--ink); border-radius: var(--radius); font-size: 12px; cursor: pointer; }
+.cpick small { color: var(--ink-soft); font-size: 11px; }
+.cpick input { margin: 0; accent-color: var(--ink); }
+.cpick:has(input:checked) { background: var(--ink); color: #fafafa; }
+.cpick:has(input:checked) small { color: #cfcfcf; }
+.cpick:has(input:disabled) { cursor: default; }
+.cpick:has(input:disabled):not(:has(input:checked)) { border-color: #c9c9c9; color: var(--ink-soft); }
+.cpick-wrap > .cpick { align-self: flex-start; }
+/* Replicates stepper (like Number of Packages in the Load Diagram Tool) */
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.stepper .step-val { width: 36px; text-align: center !important; flex: 0 0 auto; }
+.step-btn { width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--ink); border-radius: 50%; background: transparent; font: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+.step-btn:hover { background: var(--ink); color: #fafafa; }
+#editor-view .step-btn:disabled { display: none; }
+@media print { .cpick:not(:has(input:checked)) { display: none; } .cpick { border-width: 1px; padding: 1pt 5pt; } .step-btn { display: none; } }
+.field:has(.stepper) { min-width: 0; }
+.field:has(.stepper) label { white-space: normal; flex: 1 1 auto; min-width: 0; line-height: 1.2; }
+.field .stepper { flex: 0 0 auto; }
+.sheet-body :disabled::placeholder { color: transparent; }

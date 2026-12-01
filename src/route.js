@@ -37,10 +37,10 @@ export function isOwner(r, me, { includeAdmin = true } = {}) {
 // Which parts of the form each step fills in (per the roadmap's
 // "Form sections they complete" column).
 const EDIT = {
-  draft:      ["info", "bg", "trials", "cond", "settings", "plan_disp", "tests", "samples", "ships", "disp"],
-  settings:   ["trials", "cond", "settings"],
+  draft:      ["info", "lead", "bg", "trials", "desired", "cond", "settings", "plan_disp", "tests", "samples", "ships", "disp"],
+  settings:   ["trials", "cond", "settings", "lead"],
   scheduling: ["schedule"],
-  execution:  ["run", "plan_disp"],
+  execution:  ["run", "actual", "plan_disp"],
   testing:    ["tests", "samples", "ships", "results", "shipped", "after"],
 };
 export const editableSections = (status) => EDIT[status] || [];

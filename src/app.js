@@ -2,7 +2,7 @@
 // Layout and behaviour follow the Load Diagram Tool: sign-in gate, Documents-
 // style list with "needs your attention", editor with a sidebar and a sheet,
 // one status button that turns into the approval menu, an Activity panel.
-import { LINES, ART, DISP, REP, groupsOf, shown, letter, lineCode, lineLabel, lineShort } from "./lines.js";
+import { LINES, ART, DISP, DISP_HOLD, REP, groupsOf, shown, letter, lineCode, lineLabel, lineShort } from "./lines.js";
 import { LOAD_DIAGRAM_TOOL_URL } from "./config.js";
 import { STEPS, STEP, stepNo, prevStep, OPEN, FILL, isOwner, editableSections } from "./route.js";
 
@@ -26,7 +26,20 @@ export const ROLE_LABELS = {
 };
 const STATUS_LABELS = { ...Object.fromEntries(STEPS.map((x) => [x.key, x.name])), cancelled: "Cancelled" };
 const statusLabel = (r) => (r.last_action === "send_back" && OPEN.includes(r.status) ? "Sent Back · " : "") + (STATUS_LABELS[r.status] || r.status);
-const waitingOn = (r) => (r.status === "draft" ? r.requester_name || "Trial Requester" : r.status === "testing" ? "R&D" : OPEN.includes(r.status) ? STEP[r.status].owner : "");
+// "Waiting on" names the person whose move it is: the requester at Draft and
+// Testing, the Engineering Lead at Settings Entry and Execution, and whoever
+// holds the director or Plant Manager role (all names if several do).
+let PEOPLE = [];
+const namesFor = (role) => PEOPLE.filter((m) => m.active && m.role === role).map((m) => m.full_name || m.email);
+const orList = (a) => (a.length <= 2 ? a.join(" or ") : a.slice(0, -1).join(", ") + " or " + a.at(-1));
+function waitingOn(r) {
+  if (!OPEN.includes(r.status)) return "";
+  if (r.status === "draft" || r.status === "testing") return r.requester_name || "Trial Requester";
+  if (r.status === "settings" || r.status === "execution") return r.eng_lead_name || orList(namesFor("engineer")) || "Engineering";
+  const role = { ops_review: "ops_director", tech_review: "tech_director", scheduling: "plant_manager" }[r.status];
+  return orList(namesFor(role)) || STEP[r.status].owner;
+}
+async function loadPeople() { try { PEOPLE = await api.listMembers(); } catch { PEOPLE = []; } }
 
 let me = null;
 
@@ -162,6 +175,7 @@ function initAuth() {
     if (signedIn && !wasSignedIn) {
       wasSignedIn = true;
       me = await api.me();
+      if (me?.role) await loadPeople();
       buildMenu();
       // Email links use ?report=<id>, like the LDT's ?doc=<id>.
       const deep = params.get("report");
@@ -244,11 +258,11 @@ $("list-rows").addEventListener("keydown", (e) => { if (e.key === "Enter") { con
 // ───────────────────────────── Report editor ────────────────────────────────
 let E = null; // { report, trials, activity, removed, cur, dirty, ro }
 const blankData = () => ({ bg: "", safety: "", goals: "", deliv: "", crit: "", tests: [{}], samples: [{}], ships: [], disp: {}, after: {} });
-const newTrial = () => ({ id: null, line: null, line_no: null, lamp_n: 4, planned_date: "", shift: "", duration: "", crew: "", run_notes: "", conditions: [{ name: "" }], seq: null, seq_day: null, trial_no: null });
+const newTrial = () => ({ id: null, line: null, line_no: null, lamp_n: 4, desired_date: "", planned_date: "", actual_date: "", shift: "", duration: "", crew: "", run_notes: "", conditions: [{ name: "" }], seq: null, seq_day: null, trial_no: null });
 
 function newReport() {
   if (!canCreate()) return navigate("#/");
-  E = { report: { id: null, title: "", status: "draft", requester_name: me.role === "requester" ? me.name : "", request_date: today(), rd_lead: "", project: "", part_number: "", data: blankData(), created_by: me.id }, trials: [newTrial()], activity: [], removed: [], cur: 0, dirty: false };
+  E = { report: { id: null, title: "", status: "draft", requester_name: me.name, eng_lead_id: null, eng_lead_name: "", request_date: today(), rd_lead: "", project: "", part_number: "", data: blankData(), created_by: me.id }, trials: [newTrial()], activity: [], removed: [], cur: 0, dirty: false };
   renderEditor();
 }
 async function openReport(id, keepTab) {
@@ -277,6 +291,9 @@ function renderEditor() {
   showScreen("editor-view");
   E.ro = !canEdit(E.report);
   E.editable = E.ro ? [] : editableSections(E.report.id ? E.report.status : "draft");
+  // The creator is the requester (their initials go into the trial numbers);
+  // only an admin can change Requested By, e.g. when filing for someone else.
+  if (E.editable.includes("info") && me.role === "admin") E.editable.push("requester");
   $("editor-view").classList.toggle("is-readonly", E.ro);
   renderSideFields(); renderSideStatus(); renderRoute(); renderSideNav(); renderHeader(); renderBody(); renderTabs(); renderToolbar();
   $("comment-form").hidden = !E.report.id || !canComment();
@@ -288,9 +305,17 @@ function renderEditor() {
 const can = (sec) => !!E?.editable?.includes(sec);
 function lockIfReadonly() { $$("#editor-view [data-sec]").forEach((el) => (el.disabled = !can(el.dataset.sec))); }
 
-const SIDE = [["title", "Report Title", "text", "Required"], ["requester_name", "Requested By", "text", "First and last name"], ["request_date", "Request Date", "date"], ["rd_lead", "R&D Lead", "text"], ["project", "Project / Customer", "text"], ["part_number", "Product / Part Number", "text"]];
+const SIDE = [["title", "Report Title", "text", "Required"], ["requester_name", "Requested By", "text", "First and last name", "requester"], ["request_date", "Request Date", "date"], ["rd_lead", "R&D Lead", "text"], ["eng_lead", "Engineering Lead"], ["project", "Project / Customer", "text"], ["part_number", "Product / Part Number", "text"]];
 function renderSideFields() {
-  $("side-fields").innerHTML = SIDE.map(([k, l, type, ph]) => `<div class="field" data-field="${k}"><label for="sf-${k}">${l}</label><input id="sf-${k}" type="${type}" data-r="${k}" data-sec="info" value="${esc(E.report[k] || "")}" placeholder="${esc(ph || "")}" /></div>`).join("");
+  $("side-fields").innerHTML = SIDE.map(([k, l, type, ph, sec]) => k === "eng_lead" ? engLeadField()
+    : `<div class="field" data-field="${k}"><label for="sf-${k}">${l}</label><input id="sf-${k}" type="${type}" data-r="${k}" data-sec="${sec || "info"}" value="${esc(E.report[k] || "")}" placeholder="${esc(ph || "")}" /></div>`).join("");
+}
+// Engineering Lead: picked from people with the Engineering role.
+function engLeadField() {
+  const r = E.report, eng = PEOPLE.filter((m) => m.active && m.role === "engineer");
+  const opts = eng.map((m) => `<option value="${esc(m.user_id)}"${m.user_id === r.eng_lead_id ? " selected" : ""}>${esc(m.full_name || m.email)}</option>`).join("");
+  const stale = r.eng_lead_id && !eng.some((m) => m.user_id === r.eng_lead_id) ? `<option value="${esc(r.eng_lead_id)}" selected>${esc(r.eng_lead_name)}</option>` : "";
+  return `<div class="field" data-field="eng_lead"><label for="sf-eng_lead">Engineering Lead</label><select id="sf-eng_lead" data-lead="1" data-sec="lead"><option value="">${eng.length ? "choose" : "no engineers added yet"}</option>${stale}${opts}</select></div>`;
 }
 const YOUR_STEP = {
   draft: "Fill in the request: background, goals, trials (line and line number), testing, samples, delivery and disposition.",
@@ -317,7 +342,7 @@ function renderRoute() {
   const r = E.report, acks = r.acks || {};
   $("side-route").innerHTML = STEPS.map((x) => {
     const done = acks[x.key] || (x.key === "closed" && r.status === "closed"), cur = r.status === x.key && x.key !== "closed";
-    return `<li class="${done ? "done" : ""}${cur ? " current" : ""}"><span class="n">${done ? "✓" : x.n}</span><span class="t">${esc(x.name)}<small>${acks[x.key] ? esc(acks[x.key].name) + " · " + fmtWhen(acks[x.key].at) : esc(x.owner)}</small></span></li>`;
+    return `<li class="${done ? "done" : ""}${cur ? " current" : ""}"><span class="n">${done ? "✓" : x.n}</span><span class="t">${esc(x.name)}<small>${acks[x.key] ? esc(acks[x.key].name) + " · " + fmtWhen(acks[x.key].at) : cur && r.id ? esc(waitingOn(r)) : esc(x.owner)}</small></span></li>`;
   }).join("");
 }
 const SECTIONS = [["bg", "Background"], ["goals", "Trial Goals & Deliverables"], ["trials", "Trials"], ["tests", "Testing After Trial"], ["samples", "Samples Needed"], ["ships", "Sample Delivery"], ["disp", "Material Disposition"], ["after", "After-Trial Package"], ["sign", "Route & Sign-offs"]];
@@ -353,8 +378,7 @@ function renderBody() {
   <section class="sheet-section" id="sec-ships"><h2>Sample Delivery</h2><p class="sheet-hint">A recipient for every location samples must be sent to. Leave empty if samples stay on site.</p><div id="rep-ships">${rep("ships")}</div></section>
   <section class="sheet-section" id="sec-disp"><h2>Material Disposition After Trial</h2><p class="sheet-hint">Default for all trial material. A different choice can be set per condition in the settings table.</p>
     <div class="disp">${DISP.map((d) => `<label><input type="radio" name="disp-choice" value="${esc(d)}" data-d="disp.choice" data-sec="disp"${D.disp?.choice === d ? " checked" : ""} />${esc(d)}</label>`).join("")}</div>
-    <div class="sheet-grid">${fld('data-d="disp.loc" data-sec="disp"', "Hold / storage location", D.disp?.loc)}${fld('data-d="disp.until" data-sec="disp"', "Hold until", D.disp?.until, "date")}${fld('data-d="disp.label" data-sec="disp"', "Labeling requirements", D.disp?.label)}${fld('data-d="disp.who" data-sec="disp"', "Responsible for disposition", D.disp?.who)}</div>
-    ${ta("disp.notes", "Disposition notes", "", 3, "disp")}</section>
+    <div id="disp-fields">${dispFields()}</div></section>
   ${showAfter() ? `<section class="sheet-section" id="sec-after"><h2>After-Trial Package</h2><p class="sheet-hint">Filled in by R&amp;D at the Testing step. Closing the report sends the package to the Director of Technology, the engineer who ran the trial, the Plant Manager and the Director of Operations. Settings as run and test results per trial-condition are in each trial's table; samples shipped are under Sample Delivery.</p>
     ${ta("after.summary", "After-trial summary: what ran and how it compared with the goals and success criteria", "", 4, "after")}
     ${ta("after.problems", "Problems on the line", "", 3, "after")}
@@ -362,6 +386,13 @@ function renderBody() {
     ${ta("after.next", "Recommendations and next steps", "", 3, "after")}</section>` : ""}
   <section class="sheet-section" id="sec-sign"><h2>Route &amp; Sign-offs</h2><p class="sheet-hint">Every hand-off is recorded here with the person's name and the time. The two director sign-offs are their approvals in the app; nobody types a signature.</p>
     <div class="route-cards">${STEPS.filter((x) => x.key !== "closed").map(routeCard).join("")}</div></section>`;
+}
+// Hold fields only for Hold for R&D evaluation and Other; Scrap, Rework and
+// Return to inventory show Responsible and the notes only.
+function dispFields() {
+  const D = E.report.data.disp || {}, hold = !D.choice || DISP_HOLD.includes(D.choice);
+  return `<div class="sheet-grid">${hold ? fld('data-d="disp.loc" data-sec="disp"', "Hold / storage location", D.loc) + fld('data-d="disp.until" data-sec="disp"', "Hold until", D.until, "date") + fld('data-d="disp.label" data-sec="disp"', "Labeling requirements", D.label) : ""}${fld('data-d="disp.who" data-sec="disp"', "Responsible for disposition", D.who)}</div>
+    ${ta("disp.notes", "Disposition notes", "", 3, "disp")}`;
 }
 function routeCard(x) {
   const r = E.report, a = (r.acks || {})[x.key], sig = x.key === "ops_review" ? r.sign_ops : x.key === "tech_review" ? r.sign_tech : null;
@@ -376,9 +407,11 @@ function trialPanel(t, i) {
     ${t.line === "tp" ? `<div class="field${!t.line_no ? " is-missing" : ""}"><label>Line number</label><select data-t="line_no" data-ti="${i}" data-sec="trials"><option value="">choose</option>${["1", "2", "3", "5"].map((o) => `<option${t.line_no === o ? " selected" : ""}>${o}</option>`).join("")}</select></div>` : ""}
     ${t.line === "psa" ? fld(`data-t="lamp_n" data-ti="${i}" data-sec="settings" inputmode="numeric"`, "UV lamps installed on line", t.lamp_n) : ""}
   </div>` : ""}
-  <p class="sub-heading">Schedule <small>set by the Plant Manager</small></p>
+  <p class="sub-heading">Dates and schedule <small>desired date from the requester, schedule from the Plant Manager${run ? ", actual date from Engineering" : ""}</small></p>
   <div class="sheet-grid">
+    ${fld(`data-t="desired_date" data-ti="${i}" data-sec="desired"`, "Desired trial date", t.desired_date, "date")}
     ${fld(`data-t="planned_date" data-ti="${i}" data-sec="schedule"`, "Planned trial date", t.planned_date, "date")}
+    ${run ? fld(`data-t="actual_date" data-ti="${i}" data-sec="actual"`, "Actual trial date", t.actual_date, "date") : ""}
     ${fld(`data-t="shift" data-ti="${i}" data-sec="schedule"`, "Shift / start time", t.shift)}
     ${fld(`data-t="duration" data-ti="${i}" data-sec="schedule" placeholder="e.g. 4 hours"`, "Estimated duration", t.duration)}
     ${fld(`data-t="crew" data-ti="${i}" data-sec="schedule"`, "Operators / crew", t.crew)}
@@ -405,12 +438,37 @@ function matrix(t, ti) {
   }
   return h + "</tbody></table>";
 }
+// Trial-condition picker: A, B, C … (one row per trial when there are
+// several) plus All, matching the conditions actually entered. Stored as
+// ["1-A","2-B"] (trial position-letter) or ["ALL"]; older free-text values show as text.
+const condPrefix = (ti) => { const t = E.trials[ti], n = t && trialNo(t).split("-").pop(); return n && n !== "##" ? n : "T" + (ti + 1); };
+function condsText(v) {
+  if (!Array.isArray(v)) return v || "";
+  if (v.includes("ALL")) return "All";
+  return v.map((k) => { const [ti, l] = k.split("-"); return condPrefix(+ti - 1) + "-" + l; }).join(", ");
+}
+function condsPick(name, i, v, sec) {
+  const sel = Array.isArray(v) ? v : [], all = sel.includes("ALL");
+  const box = (key, label) => `<label class="cpick"><input type="checkbox" data-cond="${key}" data-rep="${name}" data-i="${i}" data-sec="${sec}"${all || sel.includes(key) ? " checked" : ""}${all && key !== "ALL" ? " data-implied=\"1\"" : ""} />${label}</label>`;
+  const rows = E.trials.map((t, ti) => {
+    const letters = t.conditions.map((c, ci) => box(`${ti + 1}-${letter(ci)}`, letter(ci) + (c.name ? ` <small>${esc(c.name)}</small>` : ""))).join("");
+    return `<div class="cpick-row">${E.trials.length > 1 ? `<span class="cpick-trial">${esc(condPrefix(ti))}</span>` : ""}${letters}</div>`;
+  }).join("");
+  const legacy = !Array.isArray(v) && v ? `<div class="muted">Earlier entry: ${esc(v)}</div>` : "";
+  return `<div class="sheet-block wide cpick-block" style="margin:0"><span class="sheet-label">Trial conditions</span><div class="cpick-wrap">${rows}${box("ALL", "All")}</div>${legacy}</div>`;
+}
+function stepper(name, i, k, v, sec) {
+  const a = `data-rep="${name}" data-i="${i}" data-f="${k}" data-sec="${sec}"`;
+  return `<span class="stepper"><button type="button" class="step-btn" data-step="-1" ${a} aria-label="One fewer">−</button><input type="text" inputmode="numeric" class="step-val" ${a} value="${esc(v ?? "")}" placeholder="1" /><button type="button" class="step-btn" data-step="1" ${a} aria-label="One more">+</button></span>`;
+}
 function rep(name) {
   const rows = E.report.data[name], at = E.report.id ? stepNo(E.report.status) : 1;
   const cols = REP[name].filter(([, , , , from]) => !from || at >= stepNo(from));
   const addLabel = { tests: "+ Add Test", samples: "+ Add Sample Request", ships: "+ Add Recipient" }[name];
   return (rows.map((r, i) => `<div class="rep-row">${cols.map(([k, l, t, sec]) => {
-    const a = `data-rep="${name}" data-i="${i}" data-f="${k}" data-sec="${sec || name}"`;
+    const sc = sec || name, a = `data-rep="${name}" data-i="${i}" data-f="${k}" data-sec="${sc}"`;
+    if (t === "conds") return condsPick(name, i, r[k], sc);
+    if (t === "step") return `<div class="field"><label>${l}</label>${stepper(name, i, k, r[k], sc)}</div>`;
     return t === "area"
       ? `<div class="sheet-block wide" style="margin:0"><label class="sheet-label">${l}</label><textarea class="sheet-textarea" rows="2" ${a}>${esc(r[k])}</textarea></div>`
       : `<div class="field"><label>${l}</label><input type="${t === "date" ? "date" : t === "email" ? "email" : "text"}"${t === "n" ? ' inputmode="numeric"' : ""} ${a} value="${esc(r[k])}" /></div>`;
@@ -418,6 +476,8 @@ function rep(name) {
     <button type="button" class="link-btn rep-del" data-repdel="${name}" data-i="${i}" data-sec="${name}">Remove</button></div>`).join("") || `<p class="rep-empty">None added.</p>`) +
     `<button type="button" class="btn-outline-sm rep-add" data-repadd="${name}" data-sec="${name}">${addLabel}</button>`;
 }
+// Condition pickers follow the conditions entered, so redraw them when trials or conditions change.
+function refreshCondPickers() { for (const n of ["tests", "samples"]) { const el = $("rep-" + n); if (el) el.innerHTML = rep(n); } lockIfReadonly(); }
 function renderTabs() {
   $("trial-tabs").innerHTML = E.trials.map((t, i) => `<button type="button" class="load-pattern-tab${i === E.cur ? " active" : ""}" data-tab="${i}" aria-pressed="${i === E.cur}">Trial ${i + 1}<small>${esc(trialNo(t))}</small></button>`).join("") +
     (can("trials") ? `<button type="button" class="btn-outline-sm load-pattern-add" id="btn-add-trial"><span class="docs-new-plus">+</span> Add Trial</button>` : "") +
@@ -517,12 +577,26 @@ document.addEventListener("input", (e) => {
   if (!E || $("editor-view").hidden) return;
   const el = e.target, d = el.dataset;
   if (el.type === "radio" && !el.checked) return;
-  if (d.r) {
+  if (d.lead) {
+    const m = PEOPLE.find((x) => x.user_id === el.value);
+    E.report.eng_lead_id = el.value || null; E.report.eng_lead_name = m ? m.full_name || m.email : "";
+  } else if (d.cond) {
+    const row = E.report.data[d.rep][+d.i], cur = Array.isArray(row.conds) ? row.conds.filter((k) => k !== "ALL") : [];
+    if (d.cond === "ALL") row.conds = el.checked ? ["ALL"] : [];
+    else {
+      const base = Array.isArray(row.conds) && row.conds.includes("ALL") ? E.trials.flatMap((t, ti) => t.conditions.map((c, ci) => `${ti + 1}-${letter(ci)}`)) : cur;
+      row.conds = el.checked ? [...new Set([...base, d.cond])] : base.filter((k) => k !== d.cond);
+    }
+    const n = d.rep; $("rep-" + n).innerHTML = rep(n); lockIfReadonly();
+  } else if (d.r) {
     E.report[d.r] = el.value;
     el.closest(".field")?.classList.remove("is-missing");
     if (["requester_name", "request_date"].includes(d.r)) refreshNumbers();
     if (d.r === "title") renderHeader();
-  } else if (d.d) setPath(E.report.data, d.d, el.value);
+  } else if (d.d) {
+    setPath(E.report.data, d.d, el.value);
+    if (d.d === "disp.choice") { $("disp-fields").innerHTML = dispFields(); lockIfReadonly(); }
+  }
   else if (d.t) {
     const i = +d.ti, t = E.trials[i];
     t[d.t] = d.t === "lamp_n" ? el.value : el.value || null;
@@ -550,9 +624,13 @@ document.addEventListener("click", async (e) => {
     const [t] = E.trials.splice(E.cur, 1); if (t.id) E.removed.push(t.id);
     E.cur = Math.max(0, E.cur - 1); renderBody(); renderTabs(); refreshNumbers(); renderSideNav(); setDirty(); lockIfReadonly();
   }
-  else if (d.addcond !== undefined) { const i = +d.addcond; E.trials[i].conditions.push({ name: "" }); renderMatrix(i); setDirty(); }
-  else if (d.dup !== undefined) { const C = E.trials[+d.ti].conditions; C.splice(+d.dup + 1, 0, { ...C[+d.dup], name: "" }); renderMatrix(+d.ti); setDirty(); }
-  else if (d.delc !== undefined) { E.trials[+d.ti].conditions.splice(+d.delc, 1); renderMatrix(+d.ti); setDirty(); }
+  else if (d.addcond !== undefined) { const i = +d.addcond; E.trials[i].conditions.push({ name: "" }); renderMatrix(i); refreshCondPickers(); setDirty(); }
+  else if (d.dup !== undefined) { const C = E.trials[+d.ti].conditions; C.splice(+d.dup + 1, 0, { ...C[+d.dup], name: "" }); renderMatrix(+d.ti); refreshCondPickers(); setDirty(); }
+  else if (d.delc !== undefined) { E.trials[+d.ti].conditions.splice(+d.delc, 1); renderMatrix(+d.ti); refreshCondPickers(); setDirty(); }
+  else if (d.step) {
+    const row = E.report.data[d.rep][+d.i], v = Math.min(10, Math.max(1, (parseInt(row[d.f], 10) || (+d.step > 0 ? 0 : 2)) + +d.step));
+    row[d.f] = String(v); b.parentElement.querySelector(".step-val").value = v; setDirty();
+  }
   else if (d.repadd) { E.report.data[d.repadd].push({}); $("rep-" + d.repadd).innerHTML = rep(d.repadd); renderSideNav(); setDirty(); $(`#rep-${d.repadd} .rep-row:last-of-type input`)?.focus(); }
   else if (d.repdel) { E.report.data[d.repdel].splice(+d.i, 1); $("rep-" + d.repdel).innerHTML = rep(d.repdel); renderSideNav(); setDirty(); }
   else if (b.id === "btn-save") save();
@@ -609,20 +687,20 @@ function reportText() {
   const ln = (a, b) => { if (b) o.push(a + ": " + b); }, sec = (h, b) => { if (b) o.push("", h.toUpperCase(), b); };
   o.push("R&D PRE-TRIAL REPORT", "====================");
   ln("Report title", R.title); ln("Trial numbers", E.trials.map(trialNo).join(", ")); ln("Status", R.id ? statusLabel(R) : "Draft");
-  ln("Requested by", R.requester_name); ln("Request date", R.request_date); ln("R&D lead", R.rd_lead); ln("Project / customer", R.project); ln("Product / part", R.part_number);
+  ln("Requested by", R.requester_name); ln("Request date", R.request_date); ln("R&D lead", R.rd_lead); ln("Engineering lead", R.eng_lead_name); ln("Project / customer", R.project); ln("Product / part", R.part_number);
   sec("Background", I.bg); sec("Safety / special handling", I.safety); sec("Trial goals", I.goals); sec("Deliverables", I.deliv); sec("Success criteria", I.crit);
   E.trials.forEach((t) => {
     const no = trialNo(t);
     o.push("", "TRIAL " + no + " – " + lineLabel(t));
-    ln("Planned date", t.planned_date); ln("Shift / start", t.shift); ln("Duration", t.duration); ln("Crew", t.crew); ln("Run notes", t.run_notes);
+    ln("Desired date", t.desired_date); ln("Planned date", t.planned_date); ln("Actual date", t.actual_date); ln("Shift / start", t.shift); ln("Duration", t.duration); ln("Crew", t.crew); ln("Run notes", t.run_notes);
     if (LINES[t.line]) t.conditions.forEach((c, i) => {
       o.push("", `Condition ${no.split("-").pop()}-${letter(i)}${c.name ? " – " + c.name : ""}`);
       for (const [g, fs] of groupsOf(t, R.status)) { const r = fs.filter((fd) => fd.k !== "name" && shown(fd, c) && val(fd, c)).map((fd) => `    ${fd.l}: ${val(fd, c)}${fd.u && fd.t !== "s" && fd.t !== "x" ? " " + fd.u : ""}`); if (r.length) o.push("  " + g, ...r); }
     });
   });
   const rl = (h, name, fmt) => { const rs = I[name].filter((r) => Object.values(r).some(Boolean)); if (rs.length) { o.push("", h.toUpperCase()); rs.forEach((r, i) => o.push(`${i + 1}. ` + fmt(r))); } };
-  rl("Testing required after trial", "tests", (r) => [r.test, r.method && "(" + r.method + ")", r.conds && "conditions: " + r.conds, r.n && r.n + " samples/condition", r.who && "by " + r.who, r.due && "due " + r.due].filter(Boolean).join(", "));
-  rl("Samples needed", "samples", (r) => [r.n && r.n + " samples", r.size, r.conds && "from " + r.conds, r.use && "for " + r.use].filter(Boolean).join(", "));
+  rl("Testing required after trial", "tests", (r) => [r.test, r.method && "(" + r.method + ")", condsText(r.conds) && "conditions: " + condsText(r.conds), r.n && r.n + " replicates/condition", r.who && "by " + r.who, r.due && "due " + r.due].filter(Boolean).join(", "));
+  rl("Samples needed", "samples", (r) => [r.n && r.n + " samples", r.size, condsText(r.conds) && "from " + condsText(r.conds), r.use && "for " + r.use].filter(Boolean).join(", "));
   rl("Sample delivery", "ships", (r) => [r.name, r.email, r.n && r.n + " samples", r.size, r.conds && "conditions " + r.conds, r.how, r.addr && "\n   Address: " + r.addr.replace(/\n/g, ", ")].filter(Boolean).join(" | "));
   const D = I.disp || {}; if (Object.values(D).some(Boolean)) { o.push("", "MATERIAL DISPOSITION"); ln("Default", D.choice); ln("Hold location", D.loc); ln("Hold until", D.until); ln("Labeling", D.label); ln("Responsible", D.who); ln("Notes", D.notes); }
   const A = I.after || {};
@@ -658,6 +736,7 @@ function printReport() {
   window.print();
 }
 window.addEventListener("beforeprint", sizeTextareasForPrint);
+document.addEventListener("change", (e) => { if (E && e.target.dataset?.f === "name" && e.target.dataset.c !== undefined) refreshCondPickers(); });
 
 // ───────────────────────────── Users (admin) ────────────────────────────────
 let MEMBERS = [];

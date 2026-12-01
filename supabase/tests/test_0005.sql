@@ -80,5 +80,11 @@ select pg_temp.u('c'); select status, acks = '{}'::jsonb as acks_cleared, sign_o
   from tr_transition('22222222-2222-2222-2222-222222222222','send_back','Rethink goals','requester');
 select pg_temp.u('d'); select pg_temp.fails($q$select tr_transition('22222222-2222-2222-2222-222222222222','cancel','')$q$,'non-author cancel');
 select pg_temp.u('e'); select status from tr_transition('22222222-2222-2222-2222-222222222222','cancel','');
+-- 0006: Engineering Lead and trial dates save while the report is open
+select pg_temp.u('e');
+insert into tr_reports(id,title,requester_name,eng_lead_name,eng_lead_id) values ('33333333-3333-3333-3333-333333333333','Lead test','Joe Meckler','Ed Engineer','00000000-0000-0000-0000-00000000000b');
+insert into tr_trials(report_id,line,desired_date) values ('33333333-3333-3333-3333-333333333333','sg','2026-12-10');
+select eng_lead_name, (trials->0->>'trial_no') as no from tr_report_list where id='33333333-3333-3333-3333-333333333333';
+select desired_date, actual_date from tr_trials where report_id='33333333-3333-3333-3333-333333333333';
 reset role;
 select 'ROUTE TESTS PASSED';
