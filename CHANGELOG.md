@@ -1,16 +1,13 @@
 # Changelog
 
-Every change to Trial Reports, newest first. "Local" means it is committed on the
-`first-pass` branch only: not pushed to GitHub, not on the live site, and its
-database migration has not been run in Supabase.
+Every change to Trial Reports, newest first. Open questions and work not built
+yet are tracked in the project doc ("Gardian Trial Reports — Project Overview &
+Tracker") and summarised at the end of this file.
 
-## First pass of the Dec 1 list — local, not live (branch `first-pass`)
+## 2026-12-02 — First pass of the Dec 1 list (live)
 
-**Preview (demo data, private):** https://claude.ai/artifact/22r15vJAwPJPgBy9QVSdwy
-
-**Before it can go live:** push the branch to `main`. Migration
-`0006_first_pass.sql` was run in Supabase on Dec 1 (it only adds columns, so the
-current live app is unaffected).
+Built Dec 1 on the `first-pass` branch, previewed, pushed to `main` Dec 2.
+Migration `0006_first_pass.sql` was run in Supabase on Dec 1.
 
 | # | Change | Where | Notes |
 |---|---|---|---|
@@ -40,3 +37,25 @@ the demo all pass.
 | 2026-11-24 | Add User for existing accounts (migration 0004). |
 | 2026-11-24 | Fix: saving a new report (migration 0003). |
 | 2026-11-24 | First release (migrations 0001–0002). |
+
+## Not built yet (second pass)
+
+| Item | Waiting on |
+|---|---|
+| Test drop-down of test names with their standard | The list of tests and standards (Q1) |
+| Test conditions per test: Substrate, Dwell time, Dwell temperature, Dwell humidity, method-change text box | Which are mandatory, and units (Q2) |
+| Performance Data Summary at Execution: Engineering Trial Summary + file uploads | File types and size limit (Q8) |
+| Distribute step after everything is approved | Where it sits, who receives it, button or automatic (Q3) |
+| Turnaround targets per step | Targets per step |
+
+## Open questions
+
+1. Test list: test names and their standards; keep an "Other" option?
+2. Test conditions: which of Substrate / Dwell time / temperature / humidity are mandatory; same for every test? Units?
+3. Distribute step: position, recipients, button or automatic.
+4. Engineering Lead: should only the lead (not every engineer) own Settings Entry and Execution? *Built: any engineer can act.*
+5. Disposition: right fields per choice? *Built: Scrap, Rework, Return to Inventory show Responsible + notes only.*
+6. Real date = date the trial actually ran? *Built: yes, entered by Engineering at Execution.*
+7. May R&D leads (not only admins) file a report for someone else? *Built: admins only.*
+8. Uploads: file types and size limit (proposed: any type, 50 MB).
+9. From the original form: 4 hot cans, 2 plasma treaters, US units, g/m² and mJ/cm² — confirm. Separate top/bottom coater settings for Shock-Gard? Trial-number ending per date across everyone (current) or per requester?
