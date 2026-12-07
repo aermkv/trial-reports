@@ -3,7 +3,6 @@
 // style list with "needs your attention", editor with a sidebar and a sheet,
 // one status button that turns into the approval menu, an Activity panel.
 import { LINES, ART, DISP, DISP_HOLD, REP, groupsOf, shown, letter, lineCode, lineLabel, lineShort } from "./lines.js";
-import { LOAD_DIAGRAM_TOOL_URL } from "./config.js";
 import { STEPS, STEP, stepNo, prevStep, OPEN, FILL, isOwner, editableSections } from "./route.js";
 
 const params = new URLSearchParams(location.search);
@@ -85,7 +84,6 @@ function buildMenu() {
       <div class="hamburger-menu" hidden>
         <button type="button" class="hamburger-menu-item" data-go="list">Trial Reports</button>
         ${me?.role === "admin" ? `<button type="button" class="hamburger-menu-item" data-go="users">Users</button>` : ""}
-        <a class="hamburger-menu-item" href="${LOAD_DIAGRAM_TOOL_URL}" target="_blank" rel="noopener">Load Diagram Tool ↗</a>
         ${DEMO ? `<button type="button" class="hamburger-menu-item" data-act="switch">Switch demo person</button><button type="button" class="hamburger-menu-item" data-act="reset">Reset demo data</button>` : ""}
         <button type="button" class="hamburger-menu-item" data-act="signout">Sign Out</button>
         <div class="hamburger-menu-note">${esc(me?.name || "")}${me?.role ? " · " + esc(ROLE_LABELS[me.role]) : ""}</div>

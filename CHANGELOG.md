@@ -4,6 +4,20 @@ Every change to Trial Reports, newest first. Open questions and work not built
 yet are tracked in the project doc ("Gardian Trial Reports — Project Overview &
 Tracker") and summarised at the end of this file.
 
+## 2026-12-07 — Separate from the Load Diagram Tool
+
+An engineer invited to Trial Reports got a Load Diagram Tool diagram-request
+email. Cause: both apps share one Supabase sign-in, and the Load Diagram Tool's
+new-account setup gives every new account a Tool profile with its default role,
+which is emailed about diagram requests. Trial Reports' own emails were not involved.
+
+| Change | Where | Status |
+|---|---|---|
+| Load Diagram Tool link removed from the menu (and from the app's settings) | `src/app.js`, `src/config.js` | Live |
+| "Invite them in the Load Diagram Tool first" advice removed from the Add User error | `src/api-supabase.js` | Live |
+| New people invited from Trial Reports get their Load Diagram Tool role set to `removed` (no Tool access, no Tool emails) | `supabase/functions/trial-invite` | Needs redeploy |
+| Trial Reports access depends only on Trial Reports roles; `tr_detach_from_ldt(email)` takes someone out of the Load Diagram Tool without touching Trial Reports | migration 0007 | Needs running |
+
 ## 2026-12-02 — First pass of the Dec 1 list (live)
 
 Built Dec 1 on the `first-pass` branch, previewed, pushed to `main` Dec 2.
