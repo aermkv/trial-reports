@@ -140,6 +140,33 @@ export const api = {
     }
   },
   // Emails are best-effort, like the LDT: a failed email never blocks the action.
+  // Test library (migration 0008). Protocol files live in the private
+  // tr-protocols bucket; only admins can upload, any member can read.
+  async listTests() {
+    const { data, error } = await supabase.from("tr_tests").select("*").eq("active", true).order("sort");
+    fail(error);
+    return data;
+  },
+  async protocolUrl(t) {
+    if (!t.protocol_path) return null;
+    const { data, error } = await supabase.storage.from("tr-protocols").createSignedUrl(t.protocol_path, 3600);
+    fail(error);
+    return data.signedUrl;
+  },
+  async uploadProtocol(gtp, file, byName) {
+    if (file.size > 50 * 1024 * 1024) throw new Error("That file is over 50 MB.");
+    const safe = file.name.replace(/[^\w.\-]+/g, "_");
+    const path = `${gtp}/${Date.now()}-${safe}`;
+    const { error: upErr } = await supabase.storage.from("tr-protocols").upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+    fail(upErr);
+    const { data: old } = await supabase.from("tr_tests").select("protocol_path").eq("gtp", gtp).maybeSingle();
+    const { data, error } = await supabase.from("tr_tests").update({
+      protocol_path: path, protocol_name: file.name, protocol_type: file.type || "", protocol_at: new Date().toISOString(), protocol_by: byName || "",
+    }).eq("gtp", gtp).select().single();
+    fail(error);
+    if (old?.protocol_path && old.protocol_path !== path) await supabase.storage.from("tr-protocols").remove([old.protocol_path]);
+    return data;
+  },
   notify(id, event, comment) { callFn("trial-notify", { reportId: id, event, comment, appUrl: cleanUrl() }).catch((e) => console.warn("email", e)); },
 };
 

@@ -72,7 +72,7 @@ html, body { margin: 0; height: 100%; font-family: inherit; color: var(--ink); b
 /* ---------- Lists: Reports and Users (LDT "docs") ---------- */
 /* Same warm off-white page as the LDT's Documents and Users views; the grey
    canvas stays behind the report editor's sheet. */
-#list-view, #users-view { min-height: 100vh; background: var(--sidebar-bg); }
+#list-view, #users-view, #tests-view { min-height: 100vh; background: var(--sidebar-bg); }
 .docs-page { min-height: 100%; max-width: 1135px; margin: 0 auto; padding: 40px 24px 60px; display: flex; flex-direction: column; gap: 32px; }
 .docs-header-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .docs-logo-btn { padding: 0; border: none; background: none; cursor: pointer; line-height: 0; }
@@ -161,7 +161,10 @@ html, body { margin: 0; height: 100%; font-family: inherit; color: var(--ink); b
 .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; border-bottom: 2px solid var(--ink); }
 .field label, .field .lbl { font-size: 12px; color: var(--ink); flex: 0 0 auto; white-space: nowrap; }
 .field input, .field select { flex: 1 1 auto; min-width: 0; border: none; text-align: right; font: inherit; font-size: 12px; color: var(--ink); background: transparent; outline: none; padding: 0; }
-.field select { text-align-last: right; cursor: pointer; }
+.field select { text-align-last: right; cursor: pointer; -webkit-appearance: none; appearance: none; padding-right: 18px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23202020' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 2px center; }
+.field select:disabled { background-image: none; padding-right: 0; cursor: default; }
 .field input::placeholder { color: var(--ink-soft); }
 .field input[type=date] { text-align: right; }
 .field.is-missing { border-bottom-color: var(--bad); }
@@ -229,18 +232,22 @@ html, body { margin: 0; height: 100%; font-family: inherit; color: var(--ink); b
 table.mx { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; }
 .mx th, .mx td { padding: 4px 8px; border-bottom: 1px solid #e2e2e2; text-align: left; vertical-align: middle; }
 .mx thead th { background: var(--ink); color: #fafafa; position: sticky; top: 0; font-weight: 600; z-index: 2; }
-.mx .pl { position: sticky; left: 0; background: #fff; z-index: 1; min-width: 190px; font-weight: 500; }
+/* Parameter and Unit stay pinned on the left when the conditions scroll
+   sideways; the shadow marks where the condition columns slide under. */
+.mx .pl { position: sticky; left: 0; background: #fff; z-index: 1; width: 190px; min-width: 190px; max-width: 190px; box-sizing: border-box; font-weight: 500; }
 .mx thead .pl { background: var(--ink); z-index: 3; }
-.mx .un { color: var(--ink-soft); white-space: nowrap; width: 1%; }
-.mx thead .un { color: #cfcfcf; }
+.mx .un { color: var(--ink-soft); white-space: nowrap; position: sticky; left: 190px; z-index: 1; background: #fff; width: 90px; min-width: 90px; max-width: 90px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; box-shadow: 6px 0 6px -6px rgba(0,0,0,.25); }
+.mx thead .un { background: var(--ink); z-index: 3; color: #cfcfcf; }
 .mx td input, .mx td select { width: 100%; min-width: 130px; height: 24px; border: none; border-bottom: 1px solid var(--ink-soft); background: transparent; font: inherit; font-size: 12px; color: var(--ink); padding: 0 2px; outline: none; }
 .mx td input:focus, .mx td select:focus { border-bottom: 2px solid var(--ink); }
 .mx tr.gr th { background: var(--sidebar-bg); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding-top: 8px; position: static; }
 .mx tr.gr th span { position: sticky; left: 8px; }
 .ch { display: flex; gap: 6px; align-items: center; font-family: adelle-sans, 'IBM Plex Sans', sans-serif; font-size: 14px; }
-.ch span { margin-right: auto; }
+.ch-name { margin-right: auto; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ch-name b { font-weight: 700; }
+.ch-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch button { padding: 0 6px; height: 18px; border: 1px solid #fafafa; border-radius: 2px; background: transparent; color: #fafafa; font: inherit; font-size: 11px; cursor: pointer; }
-.ch button:hover { background: #fafafa; color: var(--ink); }
+.ch button:hover, .ch button.confirming { background: #fafafa; color: var(--ink); }
 .na { color: var(--ink-soft); }
 .calc { font-weight: 600; white-space: nowrap; }
 .mx-empty { margin: 0; padding: 18px; font-size: 13px; color: var(--ink-soft); }
@@ -382,7 +389,8 @@ table.mx { border-collapse: separate; border-spacing: 0; width: 100%; font-size:
   .mx-scroll { overflow: visible; border-width: 1px; }
   table.mx { font-size: 7.5pt; table-layout: auto; }
   .mx th, .mx td { padding: 1.5pt 4pt; }
-  .mx .pl { position: static; min-width: 0; width: 1.6in; }
+  .mx .pl { position: static; min-width: 0; max-width: none; width: 1.6in; }
+  .mx .un { position: static; min-width: 0; max-width: none; width: auto; box-shadow: none; }
   .mx thead th { position: static; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .mx tr.gr th { print-color-adjust: exact; -webkit-print-color-adjust: exact; padding-top: 3pt; }
   .mx tr.gr th span { position: static; }
@@ -434,3 +442,40 @@ table.mx { border-collapse: separate; border-spacing: 0; width: 100%; font-size:
 .field .stepper { flex: 0 0 auto; }
 .sheet-body :disabled::placeholder { color: transparent; }
 .demo-users .btn-outline-sm { text-transform: none; }
+
+/* Test box (Testing Required After Trial) */
+.sheet-body .muted, .test-box .muted { font-size: 12px; color: var(--ink-soft); }
+.test-box .test-pick { grid-column: 1 / -1; }
+.test-box .test-pick select { text-align: left; text-align-last: left; font-size: 13px; font-weight: 600; }
+.test-vars-note { grid-column: 1 / -1; margin: 0; }
+.test-info { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; font-size: 12px; padding: 8px 10px; background: var(--sidebar-bg); border-radius: var(--radius); }
+.test-info b { font-weight: 600; margin-right: 4px; }
+.test-info .test-purpose { flex-basis: 100%; color: var(--ink-soft); }
+.test-info .test-protocol { font-weight: 600; }
+.test-vars { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px 24px; }
+.sheet-textarea.autogrow { overflow: hidden; resize: none; min-height: 52px; }
+/* Protocol modal */
+.modal-box.protocol-box { max-width: 980px; height: min(88vh, 1100px); display: flex; flex-direction: column; gap: 12px; }
+.protocol-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.protocol-head h2 { margin: 2px 0 8px; font-size: 18px; font-weight: 600; }
+.protocol-code { font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--ink-soft); }
+.protocol-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.protocol-frame { flex: 1; width: 100%; border: 1px solid var(--ink); border-radius: var(--radius); background: #fff; }
+.protocol-img { max-width: 100%; max-height: 100%; object-fit: contain; align-self: center; }
+.protocol-empty { margin: auto; max-width: 460px; text-align: center; font-size: 14px; line-height: 1.5; }
+.protocol-foot { display: flex; align-items: center; gap: 12px; }
+.protocol-foot .muted { margin-right: auto; }
+.protocol-upload { cursor: pointer; padding-left: 14px; padding-right: 14px; }
+.protocol-box .muted { font-size: 13px; color: var(--ink-soft); }
+.protocol-box a, .protocol-empty a { color: var(--ink); }
+.protocol-box .test-info { align-self: flex-start; }
+/* Test Library page */
+.docs-sub { margin: 0; font-size: 13px; color: var(--ink-soft); max-width: 640px; }
+.tl-gtp { width: 80px; flex: 0 0 auto; font-weight: 600; }
+.tl-name { width: 230px; flex: 1 1 auto; }
+.tl-method { width: 240px; flex: 0 0 auto; }
+.tl-units { width: 90px; flex: 0 0 auto; }
+.tl-vars { width: 220px; flex: 0 0 auto; }
+.tl-prot { width: 100px; flex: 0 0 auto; }
+#tests-view .docs-col { text-transform: none; }
+@media print { .test-protocol { display: none; } .test-info { background: none; padding: 0; } }

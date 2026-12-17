@@ -1,4 +1,4 @@
-// Gardian Trial Reports — app shell, Reports list, report editor, Activity, Users.
+// Gardian Trial Reports — app shell, Reports list, report editor, Activity, Test Library, Users.
 // Layout and behaviour follow the Load Diagram Tool: sign-in gate, Documents-
 // style list with "needs your attention", editor with a sidebar and a sheet,
 // one status button that turns into the approval menu, an Activity panel.
@@ -40,6 +40,10 @@ function waitingOn(r) {
 }
 async function loadPeople() { try { PEOPLE = await api.listMembers(); } catch { PEOPLE = []; } }
 
+// Test library (GTP list), loaded once after sign-in.
+let TESTS = [], TEST = {};
+async function loadTests() { try { TESTS = await api.listTests(); } catch { TESTS = []; } TEST = Object.fromEntries(TESTS.map((t) => [t.gtp, t])); }
+
 let me = null;
 
 // ───────────────────────────── helpers: dialogs, toasts ─────────────────────
@@ -72,7 +76,7 @@ function dialog({ message, buttons, input }) {
 const confirmBox = (message, ok = "OK") => dialog({ message, buttons: [{ label: "Cancel", value: false }, { label: ok, value: true, primary: true }] });
 
 // ───────────────────────────── screens and menu ─────────────────────────────
-const SCREENS = ["list-view", "editor-view", "users-view"];
+const SCREENS = ["list-view", "editor-view", "users-view", "tests-view"];
 function showScreen(id) {
   SCREENS.forEach((s) => ($(s).hidden = s !== id));
   if (id !== "editor-view") $("activity-panel").hidden = true;
@@ -83,6 +87,7 @@ function buildMenu() {
     mount.innerHTML = `<div class="menu-wrap"><button type="button" class="hamburger-btn" aria-label="Menu" aria-expanded="false"><span class="hamburger-bar"></span><span class="hamburger-bar"></span><span class="hamburger-bar"></span></button>
       <div class="hamburger-menu" hidden>
         <button type="button" class="hamburger-menu-item" data-go="list">Trial Reports</button>
+        <button type="button" class="hamburger-menu-item" data-go="tests">Test Library</button>
         ${me?.role === "admin" ? `<button type="button" class="hamburger-menu-item" data-go="users">Users</button>` : ""}
         ${DEMO ? `<button type="button" class="hamburger-menu-item" data-act="switch">Switch demo person</button><button type="button" class="hamburger-menu-item" data-act="reset">Reset demo data</button>` : ""}
         <button type="button" class="hamburger-menu-item" data-act="signout">Sign Out</button>
@@ -95,14 +100,14 @@ document.addEventListener("click", async (e) => {
   $$(".hamburger-menu").forEach((m) => { if (!ham || m !== ham.nextElementSibling) m.hidden = true; });
   if (ham) { const m = ham.nextElementSibling; m.hidden = !m.hidden; ham.setAttribute("aria-expanded", String(!m.hidden)); return; }
   const go = e.target.closest("[data-go]");
-  if (go) { e.preventDefault(); return navigate(go.dataset.go === "users" ? "#/users" : "#/"); }
+  if (go) { e.preventDefault(); return navigate(go.dataset.go === "users" ? "#/users" : go.dataset.go === "tests" ? "#/tests" : "#/"); }
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (act === "signout" || act === "switch") { if (await leaveOk()) { E = null; history.replaceState(null, "", location.pathname + location.search); api.signOut(); } }
   if (act === "reset") { if (await confirmBox("Reset the demo to its sample reports? Everything you've entered in the demo is cleared.", "Reset")) api.reset(); }
 });
 
 // ───────────────────────────── routing ──────────────────────────────────────
-// #/ list · #/new · #/r/<id> · #/users. Leaving a report with unsaved changes
+// #/ list · #/new · #/r/<id> · #/users · #/tests. Leaving a report with unsaved changes
 // asks first (Save / Discard / Cancel), like the LDT's unsaved-changes dialog.
 let lastHash = location.hash || "#/", ignoreHash = null;
 function navigate(hash) { if ((location.hash || "#/") === hash) route(); else location.hash = hash; }
@@ -118,6 +123,7 @@ async function route() {
   if (h.startsWith("#/r/")) return openReport(h.slice(4));
   if (h === "#/new") return newReport();
   if (h === "#/users" && me.role === "admin") return showUsers();
+  if (h === "#/tests") return showTests();
   E = null;
   return showList();
 }
@@ -173,7 +179,7 @@ function initAuth() {
     if (signedIn && !wasSignedIn) {
       wasSignedIn = true;
       me = await api.me();
-      if (me?.role) await loadPeople();
+      if (me?.role) await Promise.all([loadPeople(), loadTests()]);
       buildMenu();
       // Email links use ?report=<id>, like the LDT's ?doc=<id>.
       const deep = params.get("report");
@@ -294,6 +300,7 @@ function renderEditor() {
   if (E.editable.includes("info") && me.role === "admin") E.editable.push("requester");
   $("editor-view").classList.toggle("is-readonly", E.ro);
   renderSideFields(); renderSideStatus(); renderRoute(); renderSideNav(); renderHeader(); renderBody(); renderTabs(); renderToolbar();
+  requestAnimationFrame(growAll);
   $("comment-form").hidden = !E.report.id || !canComment();
   if (!$("activity-panel").hidden) renderActivity();
   lockIfReadonly();
@@ -369,9 +376,9 @@ function renderBody() {
     ${ta("bg", "Background and history", "", 4)}${ta("safety", "Safety, quality or special handling notes")}</section>
   <section class="sheet-section" id="sec-goals"><h2>Trial Goals &amp; Deliverables</h2><p class="sheet-hint">What success looks like and what will be handed over at the end.</p>
     ${ta("goals", "Trial goals / objectives", "", 4)}${ta("deliv", "Deliverables", "e.g. rolls for customer qualification, data report, process window")}${ta("crit", "Success criteria")}</section>
-  <section class="sheet-section" id="sec-trials"><h2>Trials</h2><p class="sheet-hint">One trial per line run. Pick a trial with the tabs above the report. Each column in the settings table is one condition or material; "Copy" duplicates a column so you only change what differs. The requester picks the line and names the conditions; Engineering enters the settings.</p>
+  <section class="sheet-section" id="sec-trials"><h2>Trials</h2><p class="sheet-hint">One trial per line run. Pick a trial with the tabs above the report. Each column in the settings table is one condition or material; "Duplicate" copies a column so you only change what differs. The requester picks the line and names the conditions; Engineering enters the settings.</p>
     ${E.trials.map((t, i) => `<div class="trial-panel${i === E.cur ? " active" : ""}${t.conditions.length > 4 ? " wide" : ""}" data-panel="${i}"><h3 class="print-only">Trial ${i + 1} · ${esc(trialNo(t))} · ${esc(lineLabel(t))}</h3>${trialPanel(t, i)}</div>`).join("")}</section>
-  <section class="sheet-section" id="sec-tests"><h2>Testing Required After Trial</h2><p class="sheet-hint">Each test, the conditions it applies to and who runs it. R&amp;D records the results at the Testing step.</p><div id="rep-tests">${rep("tests")}</div></section>
+  <section class="sheet-section" id="sec-tests"><h2>Testing Required After Trial</h2><div id="rep-tests">${rep("tests")}</div></section>
   <section class="sheet-section" id="sec-samples"><h2>Samples Needed</h2><p class="sheet-hint">Number and size of samples to pull from each condition.</p><div id="rep-samples">${rep("samples")}</div></section>
   <section class="sheet-section" id="sec-ships"><h2>Sample Delivery</h2><p class="sheet-hint">A recipient for every location samples must be sent to. Leave empty if samples stay on site.</p><div id="rep-ships">${rep("ships")}</div></section>
   <section class="sheet-section" id="sec-disp"><h2>Material Disposition After Trial</h2><p class="sheet-hint">Default for all trial material. A different choice can be set per condition in the settings table.</p>
@@ -429,7 +436,7 @@ function cell(fd, c, ci, ti) {
 function matrix(t, ti) {
   const gs = groupsOf(t, E.report.id ? E.report.status : "draft"), n = t.conditions.length;
   if (!gs.length) return '<p class="mx-empty">Choose a line above to load its stations and settings.</p>';
-  let h = '<table class="mx"><thead><tr><th class="pl">Parameter</th><th class="un">Unit</th>' + t.conditions.map((c, i) => `<th><div class="ch"><span>${letter(i)}</span><button type="button" data-dup="${i}" data-ti="${ti}" data-sec="cond">Copy</button>${n > 1 ? `<button type="button" data-delc="${i}" data-ti="${ti}" data-sec="cond" aria-label="Remove condition ${letter(i)}">×</button>` : ""}</div></th>`).join("") + "</tr></thead><tbody>";
+  let h = '<table class="mx"><thead><tr><th class="pl">Parameter</th><th class="un">Unit</th>' + t.conditions.map((c, i) => `<th><div class="ch"><span class="ch-name"><b>${letter(i)}</b><span class="ch-title" data-chname="${ti}-${i}">${esc(c.name || "")}</span></span><button type="button" data-dup="${i}" data-ti="${ti}" data-sec="cond" aria-label="Duplicate condition ${letter(i)}">Duplicate</button><button type="button" data-delc="${i}" data-ti="${ti}" data-sec="cond" aria-label="Remove condition ${letter(i)}">Remove</button></div></th>`).join("") + "</tr></thead><tbody>";
   for (const [g, fs] of gs) {
     h += `<tr class="gr"><th colspan="${n + 2}"><span>${esc(g)}</span></th></tr>`;
     for (const fd of fs) h += `<tr><th class="pl">${esc(fd.l)}</th><td class="un">${esc(fd.u)}</td>${t.conditions.map((c, i) => `<td>${cell(fd, c, i, ti)}</td>`).join("")}</tr>`;
@@ -452,17 +459,44 @@ function condsPick(name, i, v, sec) {
     const letters = t.conditions.map((c, ci) => box(`${ti + 1}-${letter(ci)}`, letter(ci) + (c.name ? ` <small>${esc(c.name)}</small>` : ""))).join("");
     return `<div class="cpick-row">${E.trials.length > 1 ? `<span class="cpick-trial">${esc(condPrefix(ti))}</span>` : ""}${letters}</div>`;
   }).join("");
-  const legacy = !Array.isArray(v) && v ? `<div class="muted">Earlier entry: ${esc(v)}</div>` : "";
-  return `<div class="sheet-block wide cpick-block" style="margin:0"><span class="sheet-label">Trial conditions</span><div class="cpick-wrap">${rows}${box("ALL", "All")}</div>${legacy}</div>`;
+  return `<div class="sheet-block wide cpick-block" style="margin:0"><span class="sheet-label">Trial conditions</span><div class="cpick-wrap">${rows}${box("ALL", "All")}</div></div>`;
 }
 function stepper(name, i, k, v, sec) {
   const a = `data-rep="${name}" data-i="${i}" data-f="${k}" data-sec="${sec}"`;
   return `<span class="stepper"><button type="button" class="step-btn" data-step="-1" ${a} aria-label="One fewer">−</button><input type="text" inputmode="numeric" class="step-val" ${a} value="${esc(v ?? "")}" placeholder="1" /><button type="button" class="step-btn" data-step="1" ${a} aria-label="One more">+</button></span>`;
 }
+// One box per test: the test picked from the library (or "Other"), its
+// method, units, equipment and protocol, typed-in variables, the conditions it
+// applies to, and a notes box that grows as you type.
+function testBox(r, i) {
+  const at = E.report.id ? stepNo(E.report.status) : 1;
+  const t = r.gtp && r.gtp !== "__other" ? TEST[r.gtp] : null;
+  const a = (k, sec = "tests") => `data-rep="tests" data-i="${i}" data-f="${k}" data-sec="${sec}"`;
+  const opts = TESTS.map((x) => `<option value="${esc(x.gtp)}"${x.gtp === r.gtp ? " selected" : ""}>${esc(x.gtp)} · ${esc(x.name)}${x.kind === "preparation" ? " (sample prep)" : x.kind === "qc" ? " (QC check)" : ""}</option>`).join("");
+  const vars = t
+    ? t.variables == null ? `<p class="test-vars-note muted">Variables for this test haven't been defined yet.</p>`
+      : t.variables.length ? `<div class="test-vars">${t.variables.map((v) => `<div class="field"><label>${esc(v)}</label><input type="text" data-rep="tests" data-i="${i}" data-var="${esc(v)}" data-sec="tests" value="${esc(r.vars?.[v] ?? "")}" /></div>`).join("")}</div>`
+      : `<p class="test-vars-note muted">No variables for this test.</p>`
+    : r.gtp === "__other" ? `<div class="test-vars"><div class="field"><label>Variables</label><input type="text" ${a("other_vars")} value="${esc(r.other_vars ?? "")}" placeholder="Type here" /></div></div>` : "";
+  const info = t ? `<div class="test-info"><span><b>Method</b> ${esc(t.method || "—")}</span><span><b>Units</b> ${esc(t.units || "—")}</span><span><b>Equipment</b> ${esc(t.equipment || "—")}</span><span><b>Location</b> ${esc(t.location || "—")}</span><span class="test-purpose">${esc(t.purpose || "")}</span>
+      <button type="button" class="link-btn test-protocol" data-protocol="${esc(t.gtp)}">${t.protocol_path ? "Open protocol" : "Protocol not uploaded yet"}</button></div>` : "";
+  return `<div class="rep-row test-box">
+    <div class="field test-pick"><label>Test</label><select data-testpick="1" data-i="${i}" data-sec="tests"><option value="">choose a test</option>${opts}<option value="__other"${r.gtp === "__other" ? " selected" : ""}>Other (not in the library)</option></select></div>
+    ${r.gtp === "__other" ? `<div class="field"><label>Test name</label><input type="text" ${a("test")} value="${esc(r.test ?? "")}" /></div><div class="field"><label>Method / standard</label><input type="text" ${a("method")} value="${esc(r.method ?? "")}" /></div>` : ""}
+    ${info}${vars}
+    ${condsPick("tests", i, r.conds, "tests")}
+    <div class="field"><label>Test replicates per condition</label>${stepper("tests", i, "n", r.n, "tests")}</div>
+    <div class="field"><label>Lab / responsible</label><input type="text" ${a("who")} value="${esc(r.who ?? "")}" /></div>
+    <div class="field"><label>Results due</label><input type="date" ${a("due")} value="${esc(r.due ?? "")}" /></div>
+    ${at >= stepNo("testing") ? `<div class="sheet-block wide" style="margin:0"><label class="sheet-label">Result</label><textarea class="sheet-textarea autogrow" rows="2" ${a("result", "results")}>${esc(r.result ?? "")}</textarea></div>` : ""}
+    <div class="sheet-block wide" style="margin:0"><label class="sheet-label">Notes / details</label><textarea class="sheet-textarea autogrow test-notes" rows="2" ${a("notes", "testnotes")} placeholder="Type here">${esc(r.notes ?? "")}</textarea></div>
+    <button type="button" class="link-btn rep-del" data-repdel="tests" data-i="${i}" data-sec="tests">Remove</button></div>`;
+}
 function rep(name) {
   const rows = E.report.data[name], at = E.report.id ? stepNo(E.report.status) : 1;
   const cols = REP[name].filter(([, , , , from]) => !from || at >= stepNo(from));
   const addLabel = { tests: "+ Add Test", samples: "+ Add Sample Request", ships: "+ Add Recipient" }[name];
+  if (name === "tests") return (rows.map(testBox).join("") || `<p class="rep-empty">None added.</p>`) + `<button type="button" class="btn-outline-sm rep-add" data-repadd="tests" data-sec="tests">${addLabel}</button>`;
   return (rows.map((r, i) => `<div class="rep-row">${cols.map(([k, l, t, sec]) => {
     const sc = sec || name, a = `data-rep="${name}" data-i="${i}" data-f="${k}" data-sec="${sc}"`;
     if (t === "conds") return condsPick(name, i, r[k], sc);
@@ -475,7 +509,10 @@ function rep(name) {
     `<button type="button" class="btn-outline-sm rep-add" data-repadd="${name}" data-sec="${name}">${addLabel}</button>`;
 }
 // Condition pickers follow the conditions entered, so redraw them when trials or conditions change.
-function refreshCondPickers() { for (const n of ["tests", "samples"]) { const el = $("rep-" + n); if (el) el.innerHTML = rep(n); } lockIfReadonly(); }
+function refreshCondPickers() { for (const n of ["tests", "samples"]) { const el = $("rep-" + n); if (el) el.innerHTML = rep(n); } lockIfReadonly(); growAll(); }
+// Notes boxes start at two lines and grow with what's typed.
+const grow = (el) => { el.style.height = "auto"; el.style.height = el.scrollHeight + 4 + "px"; };
+const growAll = () => $$("#sheet-body textarea.autogrow").forEach(grow);
 function renderTabs() {
   $("trial-tabs").innerHTML = E.trials.map((t, i) => `<button type="button" class="load-pattern-tab${i === E.cur ? " active" : ""}" data-tab="${i}" aria-pressed="${i === E.cur}">Trial ${i + 1}<small>${esc(trialNo(t))}</small></button>`).join("") +
     (can("trials") ? `<button type="button" class="btn-outline-sm load-pattern-add" id="btn-add-trial"><span class="docs-new-plus">+</span> Add Trial</button>` : "") +
@@ -603,8 +640,18 @@ document.addEventListener("input", (e) => {
     else if (d.t === "lamp_n") renderMatrix(i);
   } else if (d.c !== undefined) {
     const i = +d.ti; E.trials[i].conditions[+d.c][d.f] = el.value;
+    // The column header shows the condition's name as it's typed.
+    if (d.f === "name") { const h = document.querySelector(`[data-chname="${i}-${d.c}"]`); if (h) h.textContent = el.value; }
     if (el.tagName === "SELECT") renderMatrix(i, el);
-  } else if (d.rep) E.report.data[d.rep][+d.i][d.f] = el.value;
+  } else if (d.testpick) {
+    // Picking a library test fills in its name and method; "Other" lets them be typed.
+    const row = E.report.data.tests[+d.i], t = TEST[el.value];
+    row.gtp = el.value || null;
+    if (t) { row.test = t.name; row.method = t.method; } else if (el.value !== "__other") { row.test = ""; row.method = ""; }
+    $("rep-tests").innerHTML = rep("tests"); lockIfReadonly(); growAll();
+    document.querySelector(`[data-testpick][data-i="${d.i}"]`)?.focus();
+  } else if (d.var) { const row = E.report.data.tests[+d.i]; (row.vars ??= {})[d.var] = el.value; }
+  else if (d.rep) { E.report.data[d.rep][+d.i][d.f] = el.value; if (el.classList.contains("autogrow")) grow(el); }
   else return;
   setDirty();
 });
@@ -624,7 +671,12 @@ document.addEventListener("click", async (e) => {
   }
   else if (d.addcond !== undefined) { const i = +d.addcond; E.trials[i].conditions.push({ name: "" }); renderMatrix(i); refreshCondPickers(); setDirty(); }
   else if (d.dup !== undefined) { const C = E.trials[+d.ti].conditions; C.splice(+d.dup + 1, 0, { ...C[+d.dup], name: "" }); renderMatrix(+d.ti); refreshCondPickers(); setDirty(); }
-  else if (d.delc !== undefined) { E.trials[+d.ti].conditions.splice(+d.delc, 1); renderMatrix(+d.ti); refreshCondPickers(); setDirty(); }
+  else if (d.delc !== undefined) {
+    const C = E.trials[+d.ti].conditions;
+    if (C.length === 1) { toast("A trial needs at least one condition."); return; }
+    if (!b.classList.contains("confirming")) { b.classList.add("confirming"); b.textContent = "Confirm"; return; }
+    C.splice(+d.delc, 1); renderMatrix(+d.ti); refreshCondPickers(); setDirty();
+  }
   else if (d.step) {
     const row = E.report.data[d.rep][+d.i], v = Math.min(10, Math.max(1, (parseInt(row[d.f], 10) || (+d.step > 0 ? 0 : 2)) + +d.step));
     row[d.f] = String(v); b.parentElement.querySelector(".step-val").value = v; setDirty();
@@ -697,7 +749,11 @@ function reportText() {
     });
   });
   const rl = (h, name, fmt) => { const rs = I[name].filter((r) => Object.values(r).some(Boolean)); if (rs.length) { o.push("", h.toUpperCase()); rs.forEach((r, i) => o.push(`${i + 1}. ` + fmt(r))); } };
-  rl("Testing required after trial", "tests", (r) => [r.test, r.method && "(" + r.method + ")", condsText(r.conds) && "conditions: " + condsText(r.conds), r.n && r.n + " replicates/condition", r.who && "by " + r.who, r.due && "due " + r.due].filter(Boolean).join(", "));
+  rl("Testing required after trial", "tests", (r) => {
+    const t = TEST[r.gtp], method = t?.method || r.method;
+    const vars = Object.entries(r.vars || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("; ") || r.other_vars;
+    return [[r.gtp && r.gtp !== "__other" ? r.gtp : "", r.test].filter(Boolean).join(" "), method && "(" + method + ")", vars && "variables: " + vars, condsText(r.conds) && "conditions: " + condsText(r.conds), r.n && r.n + " replicates/condition", r.who && "by " + r.who, r.due && "due " + r.due, r.result && "\n   Result: " + r.result, r.notes && "\n   Notes: " + r.notes].filter(Boolean).join(", ");
+  });
   rl("Samples needed", "samples", (r) => [r.n && r.n + " samples", r.size, condsText(r.conds) && "from " + condsText(r.conds), r.use && "for " + r.use].filter(Boolean).join(", "));
   rl("Sample delivery", "ships", (r) => [r.name, r.email, r.n && r.n + " samples", r.size, r.conds && "conditions " + r.conds, r.how, r.addr && "\n   Address: " + r.addr.replace(/\n/g, ", ")].filter(Boolean).join(" | "));
   const D = I.disp || {}; if (Object.values(D).some(Boolean)) { o.push("", "MATERIAL DISPOSITION"); ln("Default", D.choice); ln("Hold location", D.loc); ln("Hold until", D.until); ln("Labeling", D.label); ln("Responsible", D.who); ln("Notes", D.notes); }
@@ -735,6 +791,72 @@ function printReport() {
 }
 window.addEventListener("beforeprint", sizeTextareasForPrint);
 document.addEventListener("change", (e) => { if (E && e.target.dataset?.f === "name" && e.target.dataset.c !== undefined) refreshCondPickers(); });
+
+// ───────────────────────────── Protocols and Test Library ───────────────────
+// A protocol opens in a modal: PDFs and images show inside it, other files
+// download. Admins upload or replace the document from the same modal.
+const ICON_X = '<svg viewBox="0 0 16 16"><path d="M8 6.94L12.14 2.8L13.2 3.86L9.06 8L13.2 12.14L12.14 13.2L8 9.06L3.86 13.2L2.8 12.14L6.94 8L2.8 3.86L3.86 2.8L8 6.94Z" fill="currentColor"/></svg>';
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-protocol]"); if (b) { e.preventDefault(); openProtocol(b.dataset.protocol); } });
+async function openProtocol(gtp) {
+  const t = TEST[gtp]; if (!t) return;
+  const back = document.createElement("div");
+  back.className = "modal-backdrop";
+  const admin = me?.role === "admin";
+  back.innerHTML = `<div class="modal-box protocol-box" role="dialog" aria-modal="true" aria-label="Protocol ${esc(gtp)}">
+    <div class="protocol-head"><div><div class="protocol-code">${esc(t.gtp)}</div><h2>${esc(t.name)}</h2>
+      <div class="test-info"><span><b>Method</b> ${esc(t.method || "—")}</span><span><b>Units</b> ${esc(t.units || "—")}</span><span><b>Equipment</b> ${esc(t.equipment || "—")}</span><span><b>Location</b> ${esc(t.location || "—")}</span></div>
+      <p class="muted" style="margin:6px 0 0">${esc(t.purpose || "")}</p></div>
+      <button type="button" class="icon-btn" data-close aria-label="Close">${ICON_X}</button></div>
+    <div class="protocol-body"><p class="muted">Loading…</p></div>
+    <div class="protocol-foot"><span class="muted">${t.protocol_path ? `${esc(t.protocol_name || "")}${t.protocol_at ? " · uploaded " + fmtWhen(t.protocol_at) : ""}${t.protocol_by ? " by " + esc(t.protocol_by) : ""}` : ""}</span>
+      ${admin ? `<label class="btn-outline-sm protocol-upload">${t.protocol_path ? "Replace Protocol" : "Upload Protocol"}<input type="file" hidden /></label>` : ""}
+      <button type="button" class="modal-btn primary" data-close>Close</button></div></div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  back.addEventListener("click", (e) => { if (e.target === back || e.target.closest("[data-close]")) close(); });
+  const body = back.querySelector(".protocol-body");
+  back.querySelector(".protocol-upload input")?.addEventListener("change", async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    body.innerHTML = `<p class="muted">Uploading ${esc(file.name)}…</p>`;
+    try {
+      const row = await api.uploadProtocol(gtp, file, me.name);
+      TEST[gtp] = { ...t, ...row }; TESTS = TESTS.map((x) => (x.gtp === gtp ? TEST[gtp] : x));
+      close(); toast("Protocol uploaded."); openProtocol(gtp); refreshTestViews();
+    } catch (err) { body.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
+  });
+  if (!t.protocol_path) {
+    body.innerHTML = `<p class="protocol-empty">No protocol document has been uploaded for ${esc(gtp)} yet.${admin ? " Use Upload Protocol below; PDF works best, since it opens right here." : " An admin can upload it."}</p>`;
+    return;
+  }
+  try {
+    const url = await api.protocolUrl(t), type = t.protocol_type || "", name = t.protocol_name || "protocol";
+    if (!url) throw new Error("The protocol file couldn't be found.");
+    body.innerHTML = /pdf/i.test(type) || /\.pdf$/i.test(name)
+      ? `<iframe class="protocol-frame" src="${esc(url)}" title="${esc(gtp)} protocol"></iframe><p class="muted"><a href="${esc(url)}" target="_blank" rel="noopener">Open in a new tab</a></p>`
+      : /^image\//.test(type) ? `<img class="protocol-img" src="${esc(url)}" alt="${esc(gtp)} protocol" />`
+      : `<p class="protocol-empty">${esc(name)} can't be shown here. <a href="${esc(url)}" target="_blank" rel="noopener">Download it</a>, or upload the protocol as a PDF so it opens in this window.</p>`;
+  } catch (err) { body.innerHTML = `<p class="protocol-empty">${esc(err.message)}</p>`; }
+}
+function refreshTestViews() {
+  if (E && !$("editor-view").hidden) { $("rep-tests").innerHTML = rep("tests"); lockIfReadonly(); growAll(); }
+  if (!$("tests-view").hidden) renderTests();
+}
+async function showTests() { showScreen("tests-view"); await loadTests(); renderTests(); }
+function renderTests() {
+  const q = $("test-search").value.trim().toLowerCase();
+  const rows = TESTS.filter((t) => !q || [t.gtp, t.name, t.method, t.equipment, t.purpose].join(" ").toLowerCase().includes(q));
+  $("tests-rows").innerHTML = rows.map((t) => `<div class="docs-table-row docs-table-row-static">
+    <span class="docs-col tl-gtp">${esc(t.gtp)}</span>
+    <span class="docs-col tl-name" title="${esc(t.purpose)}">${esc(t.name)}${t.kind !== "test" ? ` <small class="muted">${t.kind === "qc" ? "QC check" : "sample prep"}</small>` : ""}</span>
+    <span class="docs-col tl-method" title="${esc(t.method)}">${esc(t.method || "—")}</span>
+    <span class="docs-col tl-units">${esc(t.units || "—")}</span>
+    <span class="docs-col tl-vars" title="${esc((t.variables || []).join(", "))}">${t.variables == null ? '<span class="muted">not defined yet</span>' : t.variables.length ? esc(t.variables.join(", ")) : "none"}</span>
+    <span class="docs-col tl-prot"><button type="button" class="link-btn" data-protocol="${esc(t.gtp)}">${t.protocol_path ? "Open" : me?.role === "admin" ? "Upload" : "Not uploaded"}</button></span></div>`).join("")
+    || `<p class="docs-empty">${TESTS.length ? "No tests match." : "The test library is empty or couldn't be loaded."}</p>`;
+}
+$("test-search").addEventListener("input", renderTests);
 
 // ───────────────────────────── Users (admin) ────────────────────────────────
 let MEMBERS = [];

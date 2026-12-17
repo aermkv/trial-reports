@@ -4,6 +4,25 @@ Every change to Trial Reports, newest first. Open questions and work not built
 yet are tracked in the project doc ("Gardian Trial Reports — Project Overview &
 Tracker") and summarised at the end of this file.
 
+## 2026-12-17 — Test library, condition buttons, pinned Unit column (live)
+
+Built Dec 9 and previewed; rebuilt from that preview and pushed Dec 17.
+Needs migration `0008_test_library.sql` in Supabase (table `tr_tests`, private
+bucket `tr-protocols`). Without it the app still works, but the test list is empty.
+
+| Change | Where |
+|---|---|
+| **Test library.** Each test box has a drop-down of the 33 GTP tests (plus "Other (not in the library)"); picking one fills in method, units, equipment, location and purpose. Variables for the test are typed in, with no limits. Sample-prep and QC checks are labelled. | `src/app.js` (`testBox`), `src/api-supabase.js` (`listTests`), migration 0008 |
+| **Protocols.** "Open protocol" shows the document in a modal (PDFs and images inside it, other files download). Admins upload or replace it from the modal; files are private, up to 50 MB. | `src/app.js` (`openProtocol`), `src/api-supabase.js` (`protocolUrl`, `uploadProtocol`) |
+| **Test Library page** (menu → Test Library): every test with method, units, variables and protocol. | `index.html` (`#tests-view`), `src/app.js` (`showTests`) |
+| **Notes / details** box at the end of each test box: two lines, grows as you type. The requester fills it in at Draft and Testing. | `src/app.js`, `src/route.js` (`testnotes`) |
+| Suggested copy removed: the Testing Required hint and "Earlier entry: …"; notes and "Other" variables say "Type here". | `src/app.js` |
+| Drop-downs in fields show a chevron (hidden when locked and in print). | `styles.css` |
+| **Conditions:** each column has Duplicate and Remove (Remove asks to confirm; the last condition can't be removed). The header shows the condition's name next to its letter as it's typed. | `src/app.js` (`matrix`) |
+| **Unit column stays pinned** next to Parameter when the conditions scroll sideways. | `styles.css` |
+| Planned quantity unit depends on the line: ft on Ty-Gard® and PSA lines, panels on the Shock-Gard® Line (was "ft, rolls or panels"). | `src/lines.js` |
+| Demo build fix: the bundle is inserted with a function so `$'` in the code isn't treated as a replace pattern. | `scripts/build-demo.mjs` |
+
 ## 2026-12-07 — Separate from the Load Diagram Tool
 
 An engineer invited to Trial Reports got a Load Diagram Tool diagram-request

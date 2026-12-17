@@ -2,6 +2,7 @@
 // It follows the database rules in supabase/migrations/0001_trial_reports.sql
 // (numbering, roles, the 8-step route) so the demo behaves like the real thing.
 import { STEPS, STEP, stepNo, nextStep, prevStep, OPEN, FILL, isOwner } from "./route.js";
+import { TESTS } from "./tests-demo.js";
 const KEY = "tr-demo-v4";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 const now = () => new Date().toISOString();
@@ -71,6 +72,7 @@ function mkTrial(r, position, f) {
 }
 
 let current = null; // signed-in member
+const protocols = {}; // demo protocol uploads, this page only (object URLs)
 const listeners = [];
 function as(userId, fn) { const prev = current; current = db.members.find((m) => m.user_id === userId); try { return fn(); } finally { current = prev; } }
 const role = () => (current && current.active ? current.role : null);
@@ -198,5 +200,14 @@ export const api = {
     return { invited: true };
   },
   notify() {},
+  // Test library: the GTP list, with any protocols uploaded in this page.
+  async listTests() { return TESTS.map((t, i) => ({ ...t, sort: (i + 1) * 10, ...(protocols[t.gtp] || {}) })); },
+  async protocolUrl(t) { return protocols[t.gtp]?.url || null; },
+  async uploadProtocol(gtp, file, byName) {
+    if (role() !== "admin") err("Only admins can upload protocols.");
+    if (file.size > 50 * 1024 * 1024) err("That file is over 50 MB.");
+    protocols[gtp] = { url: URL.createObjectURL(file), protocol_path: "demo/" + file.name, protocol_name: file.name, protocol_type: file.type, protocol_at: now(), protocol_by: byName || "" };
+    return (await this.listTests()).find((t) => t.gtp === gtp);
+  },
 };
 load();

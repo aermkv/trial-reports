@@ -59,7 +59,10 @@ export const LINES = {
   },
 };
 
-const HEAD = ["Condition", [f("name", "Condition name", "", "x"), f("mat", "Material / product", "", "x"), f("run", "Planned quantity", "ft, rolls or panels", "x")]];
+const HEAD = ["Condition", [f("name", "Condition name", "", "x"), f("mat", "Material / product", "", "x"), f("run", "Planned quantity", "", "x")]];
+// Planned quantity is counted in feet on the coating lines and in panels on
+// the Shock-Gard Line.
+const RUN_UNIT = { tp: "ft", psa: "ft", sg: "panels" };
 const TAIL = ["After trial", [f("disp", "Disposition", "", "s", ["Per disposition section", ...DISP]), f("note", "Condition notes", "", "x")]];
 const ASRUN = ["As run", [f("asrun", "Changes from approved settings", "", "x")]];
 const RESULTS = ["Test results", [f("result", "Results", "", "x")]];
@@ -73,7 +76,7 @@ export const groupsOf = (t, status = "draft") => {
   if (!LINES[t.line]) return [];
   const at = STEP_ORDER.indexOf(status);
   return [
-    tag(HEAD, "cond"),
+    tag([HEAD[0], HEAD[1].map((fd) => (fd.k === "run" ? { ...fd, u: RUN_UNIT[t.line] || "" } : fd))], "cond"),
     ...LINES[t.line].groups(t).map((g) => tag(g, "settings")),
     tag(TAIL, (fd) => (fd.k === "disp" ? "plan_disp" : "run")),
     ...(at >= 5 ? [tag(ASRUN, "run")] : []),
